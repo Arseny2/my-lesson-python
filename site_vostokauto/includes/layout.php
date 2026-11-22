@@ -158,7 +158,7 @@ function car_tile(array $car, array $favIds, string $city): string
       <h3><a href="car.php?id=<?= (int)$car['id'] ?>"><?= e(car_title($car)) ?></a></h3>
       <p class="specs"><?= (int)$car['year'] ?> год, <?= num($car['engine_cc'] / 1000, 1) ?> л, <?= (int)$car['power_hp'] ?> л. с., <?= e($car['fuel']) ?>, пробег <?= num($car['mileage_km']) ?> км</p>
       <div class="price-row">
-        <div class="total"><?= rub($car['total']) ?><small>под ключ, <?= e($city) ?></small></div>
+        <div class="total"><?= !empty($car['trims_count']) && $car['trims_count'] > 1 ? '<small class="from">от</small>' : '' ?><?= rub($car['total']) ?><small>под ключ, <?= e($city) ?><?= !empty($car['trims_count']) && $car['trims_count'] > 1 ? ', ' . $car['trims_count'] . ' ' . plural($car['trims_count'], 'комплектация', 'комплектации', 'комплектаций') : '' ?></small></div>
         <?php if (!$car['util_preferential']): ?><span class="badge-util full" title="Мощность больше 160 л. с.: утильсбор по полной ставке">полный утиль</span><?php endif ?>
       </div>
     </article>
@@ -170,7 +170,7 @@ function car_stage(array $car, string $id, string $hint = 'Потяните, ч�
 {
     $profile = car_profiles()[$car['body']];
     $m = car_model($car);
-    return '<div class="stage" id="' . e($id) . '" data-car3d data-model="' . e($m['path']) . '" data-color="' . e($car['color'])
+    return '<div class="stage" id="' . e($id) . '" data-car3d data-model="' . e($m['path']) . '" data-tier="' . (int)($car['tier'] ?? 1) . '" data-color="' . e($car['color'])
         . '" data-profile=\'' . e(json_encode($profile)) . '\'><div class="stage-fallback">' . car_svg($car['body'], $car['color']) . '</div>'
         . '<p class="stage-hint">' . e($hint) . '</p></div>';
 }

@@ -82,6 +82,10 @@ function setupLiveCalc(form) {
   form.addEventListener('input', () => { toggleCustom(); clearTimeout(timer); timer = setTimeout(run, 250); });
   form.addEventListener('change', () => { toggleCustom(); clearTimeout(timer); timer = setTimeout(run, 50); });
   form.addEventListener('submit', (ev) => { if (form.dataset.noSubmit !== undefined) { ev.preventDefault(); run(); } });
+  // поля, привязанные к форме атрибутом form="...", но стоящие вне неё (карточки комплектаций)
+  document.addEventListener('change', (ev) => {
+    if (ev.target.form === form && !form.contains(ev.target)) { clearTimeout(timer); timer = setTimeout(run, 30); }
+  });
 }
 
 function showErrors(form, errors) {
@@ -174,3 +178,57 @@ document.querySelectorAll('form.needs-validation').forEach((form) => {
     form.classList.add('was-validated');
   });
 });
+
+// ---------- страница машины: выбор комплектации ----------
+(function trimPage() {
+  const calc = document.getElementById('carCalc');
+  const form = document.getElementById('carCalcForm');
+  if (!calc || !form || !document.querySelector('.trim-card')) return;
+  const num = (v, d = 0) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+  let lastTrim = form.querySelector('input[name="trim_id"]:checked')?.value;
+  let lastPlace = '';
+
+  calc.addEventListener('calc:updated', (ev) => {
+    const r = ev.detail, t = r.trim;
+    if (!t) return;
+    document.querySelectorAll('[data-out="trim-name"], [data-spec="name"]').forEach((el) => { el.textContent = t.name; });
+    const set = (k, v) => { const el = document.querySelector(`[data-spec="${k}"]`); if (el) el.textContent = v; };
+    set('engine', `${num(t.engine_cc)} см³, ${t.fuel}`);
+    set('power', `${t.power_hp} л. с.`);
+    set('drive', t.drive);
+    const priceEl = document.querySelector('[data-spec="price"]');
+    if (priceEl) priceEl.textContent = `${num(t.price_local)} ${priceEl.dataset.sign}`;
+    const list = document.querySelector('[data-spec="features"]');
+    if (list) list.replaceChildren(...t.features.map((f) => Object.assign(document.createElement('li'), { textContent: f })));
+    document.querySelectorAll('[data-out="city"]').forEach((el) => { el.textContent = r.input.city_label; });
+    const order = document.querySelector('[data-order-link]');
+    if (order) order.href = `order.php?car=${form.elements.car_id.value}&trim_id=${t.id}`;
+    // адрес страницы с выбранной комплектацией - им можно поделиться
+    const url = new URL(location.href); url.searchParams.set('trim_id', t.id); history.replaceState(null, '', url);
+
+    if (String(t.id) !== String(lastTrim)) {
+      lastTrim = t.id;
+      document.dispatchEvent(new CustomEvent('car:trim', { detail: { tier: t.tier, model: t.model.path } }));
+    }
+    // сменился город или доставка - пересчитать цены во всех карточках комплектаций
+    const place = form.elements.city.value + '|' + form.elements.delivery.value;
+    if (place !== lastPlace) { lastPlace = place; refreshCards(); }
+  });
+
+  async function refreshCards() {
+    const base = new URLSearchParams(new FormData(form));
+    await Promise.all([...document.querySelectorAll('[data-trim-total]')].map(async (el) => {
+      const p = new URLSearchParams(base); p.set('trim_id', el.dataset.trimTotal);
+      const res = await fetch('api/calc.php?' + p);
+      if (!res.ok) return;
+      const { result } = await res.json();
+      el.textContent = fmtRub(result.total);
+      const badge = document.querySelector(`[data-trim-util="${el.dataset.trimTotal}"]`);
+      if (badge) {
+        badge.textContent = result.util_preferential ? 'льготный утильсбор' : 'полный утильсбор';
+        badge.className = 'badge-util ' + (result.util_preferential ? 'ok' : 'full');
+      }
+    }));
+  }
+  lastPlace = form.elements.city.value + '|' + form.elements.delivery.value;
+})();

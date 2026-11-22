@@ -150,27 +150,49 @@ async function loadModel(url, targetLength) {
   let box = measure();
   let size = box.getSize(new THREE.Vector3());
   if (size.z > size.x) { model.rotation.y = Math.PI / 2; box = measure(); size = box.getSize(new THREE.Vector3()); }
-  const k = targetLength / size.x;
-  model.scale.setScalar(k);
+  model.scale.setScalar(targetLength / size.x);
   box = measure();
   const c = box.getCenter(new THREE.Vector3());
   model.position.x -= c.x; model.position.z -= c.z; model.position.y -= box.min.y;
 
-  const paints = [];
+  // Варианты отделки (KHR_materials_variants): для каждой детали запоминаем, какой материал в каком варианте
+  const json = gltf.parser.json;
+  const variants = (json.extensions?.KHR_materials_variants?.variants || []).map((v) => v.name);
   model.traverse((o) => {
     if (!o.isMesh) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (/^paint/i.test(m.name || '') && !paints.includes(m)) paints.push(m);
-      if ((m.name || '') === 'License') { m.map = null; m.color?.set(0xf4f6f8); m.needsUpdate = true; }   // номер без логотипа
-    }
+    const a = gltf.parser.associations.get(o);
+    const prim = a && json.meshes[a.meshes]?.primitives[a.primitives];
+    const map = {};
+    for (const m of prim?.extensions?.KHR_materials_variants?.mappings || []) for (const v of m.variants) map[v] = m.material;
+    o.userData.variantMap = map;
+    o.userData.baseMaterial = o.material;
   });
-  return { model, paints };
+  return { model, parser: gltf.parser, variants };
 }
+
+/** Материалы краски кузова - их перекрашивают кнопки цвета. */
+function findMaterials(model, re) {
+  const out = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (re.test(m.name || '') && !out.includes(m)) out.push(m);
+  });
+  return out;
+}
+
+// Как выглядит каждая комплектация, если у неё нет своей модели:
+// вариант отделки салона и краски из модели + цвет дисков.
+const TIER_LOOK = [
+  { variant: 'Torched Graphite', rims: 0xc2c8ce },   // базовая: графитовый салон, серебристые диски
+  { variant: 'Carmine Candy', rims: 0x30353b },      // средняя: красный салон, тёмные диски
+  { variant: 'Pearly Swirly', rims: 0xb08a55 },      // топовая: светлый салон, перламутр, бронзовые диски
+];
 
 export function mountCar(el) {
   const profile = JSON.parse(el.dataset.profile);
-  const color = el.dataset.color || '#8a2f3b';
+  let current = el.dataset.color || '#8a2f3b';
+  let tier = Number(el.dataset.tier ?? 1);
+  let modelUrl = el.dataset.model || '';
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -188,55 +210,162 @@ export function mountCar(el) {
   const holder = new THREE.Group();
   holder.rotation.y = -0.55;
   scene.add(holder);
-  let paints = [];
-  let current = color;
+  let model = null, parser = null, variants = [], paints = [];
+  let loadToken = 0;
 
-  const useProcedural = () => {
-    const { car, paint } = buildCar(profile, current);
-    holder.clear(); holder.add(car); paints = [paint];
-    showCanvas();
-  };
   let shown = false;
   const showCanvas = () => {
     if (shown) return;
     shown = true;
     el.querySelector('.stage-fallback')?.remove();
-    el.querySelector('.stage-loading')?.remove();
     el.prepend(renderer.domElement);
     resize();
   };
+  const setBusy = (on) => el.classList.toggle('is-loading', on);
 
-  if (el.dataset.model) {
-    loadModel(el.dataset.model, profile.L)
-      .then(({ model, paints: p }) => {
-        holder.clear(); holder.add(model); paints = p;
-        paints.forEach((m) => m.color.set(current));
-        showCanvas();
-      })
-      .catch((e) => { console.warn('Модель не загрузилась, показываю упрощённую:', e); useProcedural(); });
-  } else {
-    useProcedural();
+  async function applyLook() {
+    if (!model) return;
+    const look = TIER_LOOK[tier] || TIER_LOOK[1];
+    const vi = variants.indexOf(look.variant);
+    if (parser && vi >= 0) {
+      const jobs = [];
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        const idx = o.userData.variantMap?.[vi];
+        if (idx === undefined) { o.material = o.userData.baseMaterial; return; }
+        jobs.push(parser.getDependency('material', idx).then((m) => { o.material = m; }));
+      });
+      await Promise.all(jobs);
+    }
+    paints = findMaterials(model, /^paint/i);
+    paints.forEach((m) => {
+      m.color.set(current);
+      if (m.iridescence) m.iridescence = 0.35;      // перламутр - лёгкий перелив, а не «хамелеон»
+    });
+    findMaterials(model, /^rim/i).forEach((m) => m.color.set(look.rims));
   }
 
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  function useProcedural() {
+    const { car, paint } = buildCar(profile, current);
+    holder.clear(); holder.add(car);
+    model = null; paints = [paint];
+    interiorPose = null;
+    el.dispatchEvent(new CustomEvent('car3d:interior', { detail: { available: false } }));
+    showCanvas();
+  }
+
+  async function load(url) {
+    const token = ++loadToken;
+    setBusy(true);
+    try {
+      const res = await loadModel(url, profile.L);
+      if (token !== loadToken) return;                 // пока грузили, выбрали другую комплектацию
+      holder.clear(); holder.add(res.model);
+      ({ model, parser, variants } = res);
+      await applyLook();
+      interiorPose = computeInterior();
+      el.dispatchEvent(new CustomEvent('car3d:interior', { detail: { available: !!interiorPose } }));
+      showCanvas();
+    } catch (e) {
+      console.warn('Модель не загрузилась, показываю упрощённую:', e);
+      if (token === loadToken) useProcedural();
+    } finally {
+      if (token === loadToken) setBusy(false);
+    }
+  }
+
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 100);
   camera.position.set(6.2, 2.3, 6.4);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 0.55, 0);
   controls.enableDamping = true;
   controls.enablePan = false;
-  controls.minDistance = 5; controls.maxDistance = 12;
-  controls.minPolarAngle = 0.5; controls.maxPolarAngle = Math.PI / 2 - 0.04;   // не заглядываем под землю
+  const OUTSIDE = { target: new THREE.Vector3(0, 0.55, 0), min: 4.5, max: 12, minPolar: 0.5, maxPolar: Math.PI / 2 - 0.04, fov: 32, zoom: true };
+  function applyLimits(l) {
+    controls.minDistance = l.min; controls.maxDistance = l.max;
+    controls.minPolarAngle = l.minPolar; controls.maxPolarAngle = l.maxPolar;
+    controls.enableZoom = l.zoom;
+  }
+  controls.target.copy(OUTSIDE.target);
+  applyLimits(OUTSIDE);
   controls.autoRotate = !reduceMotion; controls.autoRotateSpeed = 0.9;
   controls.addEventListener('start', () => { controls.autoRotate = false; el.querySelector('.stage-hint')?.remove(); });
+
+  // ---------- вид изнутри: камера на месте водителя ----------
+  let interiorPose = null, inside = false, saved = null, anim = null;
+  function computeInterior() {
+    let wheel = null;
+    model.traverse((o) => { if (!wheel && /steeringwheel0?1$|steering_?wheel|steeringwheel/i.test(o.name || '')) wheel = o; });
+    if (!wheel) return null;
+    holder.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(wheel, true);
+    const w = holder.worldToLocal(box.getCenter(new THREE.Vector3()));
+    const front = Math.sign(w.x) || 1;                 // руль в передней половине машины
+    const eye = new THREE.Vector3(w.x - front * 0.6, w.y + 0.33, w.z);
+    const look = new THREE.Vector3(w.x + front * 2.4, w.y + 0.12, w.z * 0.3);
+    return { eye: holder.localToWorld(eye), look: holder.localToWorld(look) };
+  }
+  function flyTo(pos, target, fov, done) {
+    const p0 = camera.position.clone(), t0 = controls.target.clone(), f0 = camera.fov;
+    const t1 = performance.now(), dur = reduceMotion ? 1 : 900;
+    anim = (now) => {
+      const k = Math.min(1, (now - t1) / dur), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      camera.position.lerpVectors(p0, pos, e);
+      controls.target.lerpVectors(t0, target, e);
+      camera.fov = f0 + (fov - f0) * e; camera.updateProjectionMatrix();
+      if (k >= 1) { anim = null; done?.(); }
+    };
+  }
+  // за окнами - небо и земля (снаружи фон прозрачный, чтобы машина стояла на фоне страницы)
+  let sky = null;
+  function skyTexture() {
+    if (sky) return sky;
+    const c = document.createElement('canvas'); c.width = 4; c.height = 256;
+    const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#6f98b8'); grad.addColorStop(0.48, '#d9e4ec'); grad.addColorStop(0.52, '#8b97a1'); grad.addColorStop(1, '#3b4650');
+    g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
+    sky = new THREE.CanvasTexture(c); sky.colorSpace = THREE.SRGBColorSpace; sky.mapping = THREE.EquirectangularReflectionMapping;
+    return sky;
+  }
+  function setInside(on) {
+    if (!interiorPose || on === inside) return;
+    inside = on;
+    scene.background = on ? skyTexture() : null;
+    // Стекло модели пропускает свет физически (transmission), а при нём фон за окном не виден -
+    // изнутри включаем обычную прозрачность, чтобы через лобовое было видно небо и дорогу
+    if (model) for (const m of findMaterials(model, /glass|window|windshield/i)) {
+      m.userData.orig ??= { transmission: m.transmission ?? 0, transparent: m.transparent, opacity: m.opacity, env: m.envMapIntensity ?? 1 };
+      const o = m.userData.orig;
+      m.transmission = on ? 0 : o.transmission;
+      m.transparent = on ? true : o.transparent;
+      m.opacity = on ? 0.12 : o.opacity;
+      m.envMapIntensity = on ? 0.3 : o.env;
+      m.needsUpdate = true;
+    }
+    controls.autoRotate = false;
+    el.classList.toggle('is-inside', on);
+    if (on) {
+      saved = { pos: camera.position.clone(), target: controls.target.clone() };
+      // смотрим вперёд, вращаемся вокруг точки чуть впереди глаз - получается «оглядеться»
+      const dir = interiorPose.look.clone().sub(interiorPose.eye).normalize();
+      const pivot = interiorPose.eye.clone().addScaledVector(dir, 0.15);
+      applyLimits({ min: 0.01, max: 1, minPolar: 0.35, maxPolar: 2.6, zoom: false });
+      flyTo(interiorPose.eye, pivot, 62, () => applyLimits({ min: 0.14, max: 0.16, minPolar: 0.35, maxPolar: 2.6, zoom: false }));
+    } else {
+      applyLimits({ min: 0.01, max: 20, minPolar: 0, maxPolar: Math.PI, zoom: false });
+      flyTo(saved.pos, saved.target, OUTSIDE.fov, () => applyLimits(OUTSIDE));
+    }
+  }
 
   function resize() {
     const { clientWidth: w, clientHeight: h } = el;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // на узких экранах отодвигаем камеру, чтобы машина целиком влезала
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(controls.target).addScaledVector(dir, w < 560 ? 9 : 6.6);
+    if (!inside) {
+      // на узких экранах отодвигаем камеру, чтобы машина целиком влезала
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      camera.position.copy(controls.target).addScaledVector(dir, w < 560 ? 9 : 6.6);
+    }
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(el);
@@ -244,16 +373,34 @@ export function mountCar(el) {
   // рисуем только когда сцена видна на экране - экономим батарею
   let visible = true;
   new IntersectionObserver(([en]) => { visible = en.isIntersecting; }).observe(el);
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop((now) => {
     if (!visible || !shown) return;
+    if (anim) anim(now ?? performance.now());
     controls.update();
     renderer.render(scene, camera);
   });
 
-  return { setColor: (hex) => { current = hex; paints.forEach((m) => m.color.set(hex)); } };
+  if (modelUrl) load(modelUrl); else useProcedural();
+
+  return {
+    setColor: (hex) => { current = hex; paints.forEach((m) => m.color.set(hex)); },
+    /** Сменить комплектацию: своя модель - перезагружаем, иначе меняем отделку демонстрационной. */
+    setTrim: ({ tier: t, model: url }) => {
+      tier = Number(t);
+      if (url && url !== modelUrl) {
+        const wasInside = inside;
+        if (inside) setInside(false);
+        modelUrl = url;
+        load(url).then(() => { if (wasInside) setInside(true); });
+      } else {
+        applyLook();
+      }
+    },
+    setInside,
+  };
 }
 
-// Автоподключение: <div class="stage" data-car3d data-profile='{...}' data-color="#...">
+// Автоподключение: <div class="stage" data-car3d data-model="..." data-tier="1" data-profile='{...}' data-color="#...">
 for (const el of document.querySelectorAll('[data-car3d]')) {
   try {
     const api = mountCar(el);
@@ -266,6 +413,19 @@ for (const el of document.querySelectorAll('[data-car3d]')) {
       const label = document.getElementById(group.dataset.label);
       if (label) label.textContent = btn.title;
     });
+    // переключатель «Снаружи / Изнутри»
+    const views = document.querySelector(`[data-views-for="${el.id}"]`);
+    if (views) {
+      el.addEventListener('car3d:interior', (ev) => { views.hidden = !ev.detail.available; });
+      views.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-view]');
+        if (!btn) return;
+        api.setInside(btn.dataset.view === 'inside');
+        views.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      });
+    }
+    // смена комплектации приходит из калькулятора на странице (assets/js/app.js)
+    document.addEventListener('car:trim', (ev) => api.setTrim(ev.detail));
   } catch (e) {
     // нет WebGL - остаётся картинка-силуэт, сайт работает дальше
     console.warn('3D недоступно:', e);

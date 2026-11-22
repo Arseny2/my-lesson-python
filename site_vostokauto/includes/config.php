@@ -39,4 +39,5 @@ require_once __DIR__ . '/rates.php';
 require_once __DIR__ . '/cities.php';
 require_once __DIR__ . '/calc.php';
 require_once __DIR__ . '/cars.php';
+require_once __DIR__ . '/trims.php';
 require_once __DIR__ . '/layout.php';

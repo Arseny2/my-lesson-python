@@ -30,6 +30,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', 'Тарифы сохранены. Все расчёты на сайте уже используют новые значения.');
         redirect('admin.php#tariffs');
     }
+    if ($action === 'trim') {
+        $path = post('model_path');
+        if ($path !== '' && !preg_match('#^assets/models/[a-z0-9_\-]+\.glb$#i', $path)) {
+            flash('error', 'Путь к модели — в формате assets/models/имя-файла.glb (латиница, цифры, дефис).');
+        } else {
+            db()->prepare('UPDATE car_trims SET price_local = ?, power_hp = ?, model_path = ?, model_credit = ? WHERE id = ?')
+                ->execute([max(1, (int)preg_replace('/\D/', '', post('price_local'))), max(40, (int)post('power_hp')), $path,
+                           mb_substr(post('model_credit'), 0, 300), (int)post('trim_id')]);
+            flash('success', 'Комплектация обновлена.');
+        }
+        redirect('admin.php#trims');
+    }
     if ($action === 'car') {
         $path = post('model_path');
         if ($path !== '' && !preg_match('#^assets/models/[a-z0-9_\-]+\.glb$#i', $path)) {
@@ -45,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $orders = db()->query('SELECT o.*, c.brand, c.model FROM orders o LEFT JOIN cars c ON c.id = o.car_id ORDER BY o.id DESC LIMIT 100')->fetchAll();
 $cars = db()->query('SELECT * FROM cars ORDER BY country, brand')->fetchAll();
+$allTrims = db()->query('SELECT t.*, c.brand, c.model, c.year, c.country FROM car_trims t JOIN cars c ON c.id = t.car_id ORDER BY c.country, c.brand, c.id, t.tier')->fetchAll();
 $stats = db()->query("SELECT (SELECT COUNT(*) FROM users WHERE role='client') users, (SELECT COUNT(*) FROM orders) orders,
     (SELECT COUNT(*) FROM orders WHERE status NOT IN ('done')) active, (SELECT COUNT(*) FROM calculations) calcs")->fetch();
 $t = tariffs();
@@ -128,6 +141,31 @@ page_header(['title' => 'Управление', 'description' => 'Панель �
               <input class="form-control form-control-sm" name="model_credit" form="<?= $fid ?>" value="<?= e($c['model_credit']) ?>" placeholder="Автор, название, лицензия CC BY 4.0" aria-label="Автор модели">
             </td>
             <td><form id="<?= $fid ?>" method="post" action="admin.php"><?= csrf_field() ?><input type="hidden" name="action" value="car"><input type="hidden" name="car_id" value="<?= (int)$c['id'] ?>"><button class="btn btn-sm btn-sea" type="submit">Сохранить</button></form></td>
+          </tr>
+        <?php endforeach ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<section class="section-tight pt-0">
+  <div class="container">
+    <h2 id="trims">Комплектации</h2>
+    <p>Цена — в валюте страны покупки. Своя 3D-модель комплектации показывается вместо модели машины; если поле пустое — берётся модель машины или демонстрационная с отделкой по уровню комплектации.</p>
+    <div class="panel table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr><th>Машина и комплектация</th><th>Цена</th><th>Л. с.</th><th>3D-модель и автор</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($allTrims as $t): $fid = 'trim' . (int)$t['id']; ?>
+          <tr>
+            <td><?= e($t['brand'] . ' ' . $t['model'] . ' ' . $t['year']) ?><br><strong><?= e($t['name']) ?></strong> <span class="small" style="color:var(--steel)"><?= e(TIER_LABELS[(int)$t['tier']]) ?></span></td>
+            <td><input class="form-control form-control-sm" name="price_local" form="<?= $fid ?>" value="<?= (int)$t['price_local'] ?>" inputmode="numeric" style="width:130px" aria-label="Цена"> <span class="small"><?= country_info($t['country'])['sign'] ?></span></td>
+            <td><input class="form-control form-control-sm" name="power_hp" form="<?= $fid ?>" value="<?= (int)$t['power_hp'] ?>" inputmode="numeric" style="width:80px" aria-label="Мощность"></td>
+            <td>
+              <input class="form-control form-control-sm mb-1" name="model_path" form="<?= $fid ?>" value="<?= e($t['model_path']) ?>" placeholder="assets/models/....glb" aria-label="Путь к модели">
+              <input class="form-control form-control-sm" name="model_credit" form="<?= $fid ?>" value="<?= e($t['model_credit']) ?>" placeholder="Автор, название, лицензия" aria-label="Автор модели">
+            </td>
+            <td><form id="<?= $fid ?>" method="post" action="admin.php"><?= csrf_field() ?><input type="hidden" name="action" value="trim"><input type="hidden" name="trim_id" value="<?= (int)$t['id'] ?>"><button class="btn btn-sm btn-sea" type="submit">Сохранить</button></form></td>
           </tr>
         <?php endforeach ?>
         </tbody>

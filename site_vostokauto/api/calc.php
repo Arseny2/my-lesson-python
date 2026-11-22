@@ -3,13 +3,16 @@
 declare(strict_types=1);
 require __DIR__ . '/../includes/config.php';
 
-$src = $_GET;
-// машина из каталога: берём её параметры из базы, а не из формы
-if (!empty($src['car_id']) && ($car = find_car((int)$src['car_id']))) {
-    $src = array_merge($src, ['country' => $car['country'], 'price' => $car['price_local'], 'year' => $car['year'],
-                              'engine_cc' => $car['engine_cc'], 'power_hp' => $car['power_hp']]);
-}
+// машина из каталога: параметры комплектации берём из базы, а не из формы
+[$src, $car, $trim] = calc_source($_GET);
 [$in, $errors] = calc_input($src);
 if ($errors) json_response(['ok' => false, 'errors' => $errors], 422);
 if ($in['city'] !== '__custom') remember_city($in['city']);
-json_response(['ok' => true, 'result' => calculate($in)]);
+$result = calculate($in);
+if ($car) {
+    // данные комплектации для обновления страницы без перезагрузки
+    $result['trim'] = ['id' => $car['trim_id'], 'name' => $car['trim'], 'tier' => $car['tier'], 'engine_cc' => $car['engine_cc'],
+        'power_hp' => $car['power_hp'], 'fuel' => $car['fuel'], 'drive' => $car['drive'], 'price_local' => $car['price_local'],
+        'features' => trim_features($car['tier'], $car['extra']), 'model' => car_model($car)];
+}
+json_response(['ok' => true, 'result' => $result]);

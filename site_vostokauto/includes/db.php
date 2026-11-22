@@ -31,6 +31,13 @@ function migrate(PDO $pdo): void
     $cols = array_column($pdo->query('PRAGMA table_info(cars)')->fetchAll(), 'name');
     if (!in_array('model_path', $cols, true)) $pdo->exec("ALTER TABLE cars ADD COLUMN model_path TEXT NOT NULL DEFAULT ''");
     if (!in_array('model_credit', $cols, true)) $pdo->exec("ALTER TABLE cars ADD COLUMN model_credit TEXT NOT NULL DEFAULT ''");
+    // комплектации появились во второй версии сайта
+    create_trims_table($pdo);
+    if ((int)$pdo->query('SELECT COUNT(*) FROM car_trims')->fetchColumn() === 0) seed_trims($pdo);
+    $cols = array_column($pdo->query('PRAGMA table_info(calculations)')->fetchAll(), 'name');
+    if (!in_array('trim_id', $cols, true)) $pdo->exec('ALTER TABLE calculations ADD COLUMN trim_id INTEGER');
+    $cols = array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
+    if (!in_array('trim_id', $cols, true)) $pdo->exec('ALTER TABLE orders ADD COLUMN trim_id INTEGER');
 }
 
 function create_schema(PDO $pdo): void

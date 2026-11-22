@@ -106,9 +106,15 @@ function list_cars(array $f, string $city): array
 
     $out = [];
     foreach ($st->fetchAll() as $car) {
-        $calc = calculate(car_calc_input($car, $city));
-        $car['total'] = $calc['total'];
-        $car['util_preferential'] = $calc['util_preferential'];
+        // цена «от»: самая доступная комплектация
+        $best = null;
+        foreach (car_trims((int)$car['id']) ?: [null] as $trim) {
+            $calc = calculate(car_calc_input(car_with_trim($car, $trim), $city));
+            if (!$best || $calc['total'] < $best['total']) $best = $calc;
+        }
+        $car['total'] = $best['total'];
+        $car['util_preferential'] = $best['util_preferential'];
+        $car['trims_count'] = count(car_trims((int)$car['id']));
         if (!empty($f['max_total']) && $car['total'] > (int)$f['max_total']) continue;
         $out[] = $car;
     }

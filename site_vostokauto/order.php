@@ -4,9 +4,11 @@ require __DIR__ . '/includes/config.php';
 
 $user = current_user();
 $car = find_car((int)get_param('car', $_POST['car_id'] ?? '0'));
+$trim = $car ? find_trim((int)$car['id'], (int)get_param('trim_id', $_POST['trim_id'] ?? '0')) : null;
+if ($car && $trim) $car = car_with_trim($car, $trim);
 $errors = [];
 $v = ['name' => $user['name'] ?? '', 'phone' => $user['phone'] ?? '', 'email' => $user['email'] ?? '',
-      'city' => current_city(), 'budget' => '', 'comment' => $car ? 'Интересует ' . car_title($car) . ' ' . $car['year'] : ''];
+      'city' => current_city(), 'budget' => '', 'comment' => $car ? 'Интересует ' . car_title($car) . ' ' . $car['year'] . ($trim ? ', комплектация ' . $trim['name'] : '') : ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
@@ -21,8 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         $pdo = db();
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO orders(number, user_id, car_id, name, phone, email, city, budget, comment) VALUES (?,?,?,?,?,?,?,?,?)')
-            ->execute(['tmp-' . bin2hex(random_bytes(4)), $user['id'] ?? null, $car['id'] ?? null, $v['name'], $v['phone'], $v['email'],
+        $pdo->prepare('INSERT INTO orders(number, user_id, car_id, trim_id, name, phone, email, city, budget, comment) VALUES (?,?,?,?,?,?,?,?,?,?)')
+            ->execute(['tmp-' . bin2hex(random_bytes(4)), $user['id'] ?? null, $car['id'] ?? null, $trim['id'] ?? null, $v['name'], $v['phone'], $v['email'],
                        $v['city'], (int)preg_replace('/\D/', '', $v['budget']), $v['comment']]);
         $id = (int)$pdo->lastInsertId();
         $number = 'VA-' . date('ym') . '-' . str_pad((string)$id, 4, '0', STR_PAD_LEFT);
@@ -63,9 +65,10 @@ page_header([
           <div><strong><?= e(car_title($car)) ?> <?= (int)$car['year'] ?></strong><br><span class="small" style="color:var(--steel)"><?= e($car['trim']) ?>, <?= e(country_info($car['country'])['name']) ?></span></div>
         </div>
       <?php endif ?>
-      <form class="panel row g-3 needs-validation" method="post" action="order.php<?= $car ? '?car=' . (int)$car['id'] : '' ?>" novalidate>
+      <form class="panel row g-3 needs-validation" method="post" action="order.php<?= $car ? '?car=' . (int)$car['id'] . ($trim ? '&amp;trim_id=' . (int)$trim['id'] : '') : '' ?>" novalidate>
         <?= csrf_field() ?>
         <input type="hidden" name="car_id" value="<?= (int)($car['id'] ?? 0) ?>">
+        <input type="hidden" name="trim_id" value="<?= (int)($trim['id'] ?? 0) ?>">
         <div class="col-sm-6">
           <label class="form-label" for="oName">Имя</label>
           <input class="form-control<?= $err('name') ?>" id="oName" name="name" value="<?= e($v['name']) ?>" required minlength="2" autocomplete="name"><?= $fb('name') ?: '<div class="invalid-feedback">Как к вам обращаться?</div>' ?>
