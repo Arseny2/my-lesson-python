@@ -53,9 +53,9 @@ page_header([
             <?= $fb('engine_cc') ?>
           </div>
           <div class="col-sm-4">
-            <label class="form-label" for="kHp">Мощность, л. с.</label>
-            <input class="form-control<?= $err('power_hp') ?>" id="kHp" name="power_hp" type="number" min="40" max="1000" value="<?= e($v['power_hp']) ?>" required>
-            <?= $fb('power_hp') ?>
+            <label class="form-label" for="kHp">Мощность</label>
+            <input class="form-control<?= $err('power_hp') ?>" id="kHp" name="power_hp" type="number" min="40" max="1000" value="<?= e($v['power_hp']) ?>" required aria-describedby="kHpHint">
+            <?= $fb('power_hp') ?><div class="form-text" id="kHpHint">в л. с.</div>
           </div>
           <div class="col-12">
             <label class="form-label" for="kCity">Город получения</label>
