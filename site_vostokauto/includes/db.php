@@ -21,7 +21,16 @@ function db(): PDO
         create_schema($pdo);
         seed($pdo);
     }
+    migrate($pdo);
     return $pdo;
+}
+
+/** Обновление старой базы: добавить колонки, появившиеся в новых версиях сайта. */
+function migrate(PDO $pdo): void
+{
+    $cols = array_column($pdo->query('PRAGMA table_info(cars)')->fetchAll(), 'name');
+    if (!in_array('model_path', $cols, true)) $pdo->exec("ALTER TABLE cars ADD COLUMN model_path TEXT NOT NULL DEFAULT ''");
+    if (!in_array('model_credit', $cols, true)) $pdo->exec("ALTER TABLE cars ADD COLUMN model_credit TEXT NOT NULL DEFAULT ''");
 }
 
 function create_schema(PDO $pdo): void
@@ -53,7 +62,9 @@ function create_schema(PDO $pdo): void
         mileage_km INTEGER NOT NULL,
         price_local INTEGER NOT NULL,    -- цена в валюте страны
         description TEXT NOT NULL,
-        featured INTEGER NOT NULL DEFAULT 0
+        featured INTEGER NOT NULL DEFAULT 0,
+        model_path TEXT NOT NULL DEFAULT '',     -- своя 3D-модель .glb в assets/models (пусто - демонстрационная)
+        model_credit TEXT NOT NULL DEFAULT ''    -- автор и лицензия модели (обязательно для CC BY)
     );
     CREATE TABLE favorites (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
