@@ -120,7 +120,7 @@ document.addEventListener('click', async (ev) => {
 
 // ---------- избранное ----------
 document.addEventListener('click', async (ev) => {
-  const btn = ev.target.closest('.fav-btn');
+  const btn = ev.target.closest('.fav-btn, .fav-wide');
   if (!btn) return;
   ev.preventDefault();
   const res = await fetch('api/favorite.php', {
@@ -131,7 +131,8 @@ document.addEventListener('click', async (ev) => {
   const data = await res.json();
   if (data.ok) {
     btn.setAttribute('aria-pressed', String(data.favorite));
-    btn.setAttribute('aria-label', data.favorite ? 'Убрать из избранного' : 'Добавить в избранное');
+    if (btn.classList.contains('fav-wide')) btn.textContent = data.favorite ? 'В избранном' : 'В избранное';
+    else btn.setAttribute('aria-label', data.favorite ? 'Убрать из избранного' : 'Добавить в избранное');
   }
 });
 

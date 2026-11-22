@@ -66,6 +66,8 @@ section { padding: 4.5rem 0; }
 .btn-sea:hover { background: #18354c; color: var(--white); }
 .btn-line { border: 2px solid var(--sea); color: var(--sea); background: transparent; }
 .btn-line:hover { background: var(--sea); color: var(--white); }
+.btn-line-light { border: 2px solid rgba(255,255,255,.6); color: var(--white); background: transparent; }
+.btn-line-light:hover, .btn-line-light[aria-pressed="true"] { background: var(--white); color: var(--sea); }
 
 /* ---------- шапка ---------- */
 .site-header { background: var(--sea); color: var(--white); position: sticky; top: 0; z-index: 50; }

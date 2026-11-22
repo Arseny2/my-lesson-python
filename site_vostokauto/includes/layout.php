@@ -230,3 +230,21 @@ function city_options(string $selected, bool $custom = false): string
     if ($custom) $html .= '<option value="__custom"' . ($selected === '__custom' ? ' selected' : '') . '>Другой город — укажу расстояние</option>';
     return $html;
 }
+
+/** Этапы заказа: пройденные, текущий и будущие. */
+function order_timeline(array $order): string
+{
+    $st = db()->prepare('SELECT status, note, created_at FROM order_history WHERE order_id = ? ORDER BY id');
+    $st->execute([$order['id']]);
+    $hist = [];
+    foreach ($st->fetchAll() as $h) $hist[$h['status']] = $h;
+    $keys = array_keys(ORDER_STATUSES);
+    $cur = array_search($order['status'], $keys, true);
+    $html = '<ol class="timeline">';
+    foreach ($keys as $i => $k) {
+        $cls = $i < $cur ? 'done' : ($i === $cur ? 'current' : '');
+        $meta = isset($hist[$k]) ? '<small>' . e(date('d.m.Y H:i', strtotime($hist[$k]['created_at']))) . ($hist[$k]['note'] ? ' — ' . e($hist[$k]['note']) : '') . '</small>' : '';
+        $html .= '<li class="' . $cls . '"' . ($i === $cur ? ' aria-current="step"' : '') . '>' . e(ORDER_STATUSES[$k]) . $meta . '</li>';
+    }
+    return $html . '</ol>';
+}
