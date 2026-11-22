@@ -24,7 +24,8 @@ page_header([
     <h1 class="mb-2">Каталог</h1>
     <p class="lead-text">Цены под ключ — для города <?= e($city) ?>: машина, доставка, таможня, утильсбор и наши услуги.</p>
 
-    <form class="filters row g-3 align-items-end mb-4" method="get" action="catalog.php" role="search" aria-label="Фильтры каталога">
+    <form class="filters mb-4" method="get" action="catalog.php" role="search" aria-label="Фильтры каталога">
+     <div class="row g-3 align-items-end">
       <div class="col-6 col-md-4 col-lg-2">
         <label class="form-label" for="fCountry">Страна</label>
         <select class="form-select" id="fCountry" name="country" data-autosubmit>
@@ -65,9 +66,9 @@ page_header([
       <div class="col-6 col-md-4 col-lg-2">
         <label class="form-label" for="fSort">Сортировка</label>
         <select class="form-select" id="fSort" name="sort" data-autosubmit>
-          <option value="price"<?= $sel('sort', 'price') ?>>Сначала дешевле</option>
-          <option value="price_desc"<?= $sel('sort', 'price_desc') ?>>Сначала дороже</option>
-          <option value="year"<?= $sel('sort', 'year') ?>>Сначала новее</option>
+          <option value="price"<?= $sel('sort', 'price') ?>>Дешевле</option>
+          <option value="price_desc"<?= $sel('sort', 'price_desc') ?>>Дороже</option>
+          <option value="year"<?= $sel('sort', 'year') ?>>Новее</option>
           <option value="mileage"<?= $sel('sort', 'mileage') ?>>Меньше пробег</option>
         </select>
       </div>
@@ -79,6 +80,7 @@ page_header([
         <button class="btn btn-sea flex-grow-1" type="submit">Показать</button>
         <a class="btn btn-line" href="catalog.php">Сбросить</a>
       </div>
+     </div>
     </form>
 
     <p class="mb-3" aria-live="polite"><?= count($cars) ?> <?= plural(count($cars), 'машина', 'машины', 'машин') ?></p>

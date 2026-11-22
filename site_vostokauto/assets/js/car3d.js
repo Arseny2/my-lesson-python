@@ -236,7 +236,7 @@ export function mountCar(el) {
     camera.aspect = w / h;
     // на узких экранах отодвигаем камеру, чтобы машина целиком влезала
     const dir = camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(controls.target).addScaledVector(dir, w < 560 ? 9.5 : 7.4);
+    camera.position.copy(controls.target).addScaledVector(dir, w < 560 ? 9 : 6.6);
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(el);

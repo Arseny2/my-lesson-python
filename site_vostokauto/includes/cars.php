@@ -38,7 +38,10 @@ function car_svg(string $body, string $color, string $class = 'car-svg'): string
 
     $body_d = 'M' . $pt(-$h, $p['sill']) . $arc($rx) . $arc($fx)
         . ' L' . $pt($h - 0.12, $p['sill']) . ' L' . $pt($h, $p['sill'] + 0.12) . ' L' . $pt($h, $p['nose'])
-        . ' L' . $pt($h - 0.32, $p['belt']) . ' L' . $pt(-$h + 0.22, $p['belt']) . ' L' . $pt(-$h, $p['tail']) . ' Z';
+        // капот плавно поднимается к лобовому стеклу, корма скруглена
+        . ' Q' . $pt($h - 0.04, $p['nose'] + 0.1) . ' ' . $pt($h - 0.4, $p['nose'] + 0.13)
+        . ' Q' . $pt($h - $p['hood'] * 0.7, $p['belt'] - 0.04) . ' ' . $pt($h - $p['hood'] + 0.05, $p['belt'])
+        . ' L' . $pt(-$h + $p['deck'] + 0.1, $p['belt']) . ' Q' . $pt(-$h + 0.05, $p['belt'] - 0.01) . ' ' . $pt(-$h, $p['tail']) . ' Z';
     $cabin = implode(' ', [
         $pt($h - $p['hood'], $p['belt']), $pt($h - $p['hood'] - $p['ws'], $p['roof']),
         $pt(-$h + $p['deck'] + $p['rr'], $p['roof']), $pt(-$h + $p['deck'], $p['belt']),
@@ -50,7 +53,7 @@ function car_svg(string $body, string $color, string $class = 'car-svg'): string
     return '<svg class="' . e($class) . '" viewBox="0 0 ' . $n(($p['L'] + 0.2) * $s) . ' ' . $n($top * $s)
         . '" role="img" aria-label="' . e(BODY_LABELS[$body] ?? 'Автомобиль') . '">'
         . '<ellipse cx="' . $n(($h + 0.1) * $s) . '" cy="' . $n($top * $s - 3) . '" rx="' . $n($p['L'] * 0.47 * $s) . '" ry="6" fill="rgba(14,34,51,.16)"/>'
-        . '<polygon points="' . $cabin . '" fill="#22374a"/>'
+        . '<polygon points="' . $cabin . '" fill="#22374a" stroke="' . e($color) . '" stroke-width="7" stroke-linejoin="round"/>'
         . '<path d="' . $body_d . '" fill="' . e($color) . '" stroke="rgba(14,34,51,.35)" stroke-width="1.5" stroke-linejoin="round"/>'
         . $wheel($rx) . $wheel($fx) . '</svg>';
 }

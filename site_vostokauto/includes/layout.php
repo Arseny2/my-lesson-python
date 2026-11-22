@@ -103,14 +103,14 @@ function page_footer(array $scripts = []): void
         <p>Подбор и доставка автомобилей из Японии, Южной Кореи и Китая. Работаем из Красноярска, везём по всей России.</p>
         <p class="small">Курсы валют: <?= e($r['source']) ?> на <?= e($r['date']) ?>. Расчёты на сайте — предварительные: итог зависит от точной даты выпуска, курса на день оформления и решения таможни.</p>
       </div>
-      <div class="col-6 col-md-3">
+      <div class="col-sm-6 col-md-3">
         <h2 class="footer-title">Разделы</h2>
         <ul class="footer-links">
           <?php foreach (NAV as [$href, $label]): ?><li><a href="<?= $href ?>"><?= $label ?></a></li><?php endforeach ?>
           <li><a href="order.php">Оставить заявку</a></li>
         </ul>
       </div>
-      <div class="col-6 col-md-4">
+      <div class="col-sm-6 col-md-4">
         <h2 class="footer-title">Связаться</h2>
         <p><a href="tel:<?= preg_replace('/[^+0-9]/', '', SITE_PHONE) ?>"><?= SITE_PHONE ?></a><br>
            <a href="mailto:<?= SITE_EMAIL ?>"><?= SITE_EMAIL ?></a><br>

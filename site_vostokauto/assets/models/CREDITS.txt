@@ -1,0 +1,5 @@
+Car Concept glTF model
+Model and textures: Eric Chadwick, Darmstadt Graphics Group GmbH, 2024, based on a public domain (CC0) model by Unity Fan.
+License: Creative Commons Attribution 4.0 International (CC BY 4.0) https://creativecommons.org/licenses/by/4.0/
+Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+Modified: compressed with glTF-Transform (meshopt, WebP textures); license plate logo hidden at runtime.
