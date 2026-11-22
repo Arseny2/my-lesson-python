@@ -1,0 +1,26 @@
+# Настройки для хостинга с Apache
+AddDefaultCharset UTF-8
+DirectoryIndex index.php
+ErrorDocument 404 /404.php
+Options -Indexes
+
+# Служебные папки и файлы закрыты от посетителей
+RedirectMatch 403 ^/(includes|data)(/|$)
+<FilesMatch "\.(sqlite|json|md|lock)$">
+    Require all denied
+</FilesMatch>
+
+# Кэширование статики - страницы открываются быстрее при повторном заходе
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 30 days"
+    ExpiresByType application/javascript "access plus 30 days"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType model/gltf-binary "access plus 30 days"
+    ExpiresByType image/svg+xml "access plus 30 days"
+</IfModule>
+AddType model/gltf-binary .glb
+AddType font/woff2 .woff2
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml
+</IfModule>

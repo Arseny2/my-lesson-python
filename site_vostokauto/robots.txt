@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /admin.php
+Disallow: /account.php
+Disallow: /api/
+Disallow: /includes/
+Disallow: /data/
+# После размещения добавьте строку с адресом своего домена:
+# Sitemap: https://ваш-домен/sitemap.php
